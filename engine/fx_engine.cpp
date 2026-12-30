@@ -316,7 +316,9 @@ static void connect_playback(FxPw *pw)
 static std::string hand_back_target(FxPw *pw)
 {
     const std::string &r = pw->restore_default;
-    if (!r.empty() && r != FX_NODE_NAME) {
+    // Nothing was configured before FxSound: return nothing, so ours is removed rather than replaced.
+    if (r.empty()) return "";
+    if (r != FX_NODE_NAME) {
         std::lock_guard<std::mutex> l(pw->dev_mu);
         for (auto &kv : pw->sinks) if (kv.second.name == r) return r;
     }
@@ -647,8 +649,7 @@ void FxEngine::stop()
     if (!pw) return;
     pw_thread_loop_lock(pw->loop);
     if (pw->claimed && pw->metadata) {
-        // Give the system its previous default output back. If that is unknown (e.g. a previous
-        // FxSound run was killed and left itself as the default), use the device we were playing to.
+        // Give the system its previous default output back, or remove ours if it had none.
         set_configured_default(pw, hand_back_target(pw));
         pw->claimed = false;
         // make sure the metadata update reaches the server before we disconnect
