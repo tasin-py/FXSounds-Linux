@@ -120,6 +120,7 @@ struct FxPw {
     std::mutex dev_mu;
     std::map<uint32_t, FxOutputDevice> sinks;  // real sinks by global id
     std::string configured_default;            // default.configured.audio.sink (name)
+    std::string effective_default;             // last real default.audio.sink (skips unplugged ports)
     std::string chosen_output;                 // user choice ("" = automatic)
     std::string active_output;                 // what the playback stream targets now
     std::string restore_default;               // configured default before we claimed it
@@ -277,6 +278,8 @@ static std::string pick_output(FxPw *pw)
         return false;
     };
     if (!pw->chosen_output.empty() && exists(pw->chosen_output)) return pw->chosen_output;
+    // Prefer the session manager's effective default: a sink can exist while nothing is plugged into it.
+    if (!pw->effective_default.empty() && exists(pw->effective_default)) return pw->effective_default;
     if (!pw->restore_default.empty() && exists(pw->restore_default)) return pw->restore_default;
     if (!pw->configured_default.empty() && pw->configured_default != FX_NODE_NAME && exists(pw->configured_default))
         return pw->configured_default;
@@ -367,6 +370,11 @@ static int metadata_property(void *d, uint32_t subject, const char *key, const c
 {
     FxPw *pw = (FxPw *)d;
     (void)type;
+    if (subject == PW_ID_CORE && key && strcmp(key, "default.audio.sink") == 0) {
+        std::string eff = json_name(value);
+        if (!eff.empty() && eff != FX_NODE_NAME) pw->effective_default = eff;
+        return 0;
+    }
     if (subject != PW_ID_CORE || !key || strcmp(key, "default.configured.audio.sink") != 0) return 0;
     std::string name = json_name(value);
     std::string prev = pw->configured_default;
