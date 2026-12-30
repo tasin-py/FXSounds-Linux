@@ -104,6 +104,7 @@ struct FxPw {
     spa_hook registry_listener{};
     pw_metadata *metadata = nullptr;
     spa_hook metadata_listener{};
+    spa_source *reclaim_timer = nullptr;      // retries the claim after a burst of default changes
     uint32_t metadata_id = SPA_ID_INVALID;
 
     pw_stream *capture = nullptr, *playback = nullptr;
@@ -351,8 +352,10 @@ static void claim_default_now(FxPw *pw)
     auto now = std::chrono::steady_clock::now();
     while (!pw->reclaims.empty() && now - pw->reclaims.front() > std::chrono::seconds(10)) pw->reclaims.pop_front();
     if (pw->reclaims.size() >= 5) {
-        FxEngine::log("another program keeps changing the default output; FxSound stops claiming it");
-        pw->claim = false;
+        // Too many changes in a row: pause instead of fighting, and claim again once it is quiet.
+        FxEngine::log("the default output keeps changing; FxSound claims it again in 10 s");
+        timespec wait{10, 0};
+        pw_loop_update_timer(pw_thread_loop_get_loop(pw->loop), pw->reclaim_timer, &wait, nullptr, false);
         return;
     }
     pw->reclaims.push_back(now);
@@ -361,6 +364,11 @@ static void claim_default_now(FxPw *pw)
         pw->claimed = true;
     }
     set_configured_default(pw, FX_NODE_NAME);
+}
+
+static void reclaim_later(void *d, uint64_t)
+{
+    claim_default_now((FxPw *)d);
 }
 
 static int metadata_property(void *d, uint32_t subject, const char *key, const char *type, const char *value)
@@ -551,6 +559,7 @@ bool FxEngine::start(std::string &error)
     if (pw_thread_loop_start(pw->loop) < 0) { error = "cannot start PipeWire thread"; pw_context_destroy(pw->context); pw_thread_loop_destroy(pw->loop); delete pw; return false; }
 
     pw_thread_loop_lock(pw->loop);
+    pw->reclaim_timer = pw_loop_add_timer(pw_thread_loop_get_loop(pw->loop), reclaim_later, pw);
     pw->core = pw_context_connect(pw->context, nullptr, 0);
     if (!pw->core) {
         pw_thread_loop_unlock(pw->loop);
@@ -654,6 +663,7 @@ void FxEngine::stop()
         // make sure the metadata update reaches the server before we disconnect
         sync_wait(pw);
     }
+    if (pw->reclaim_timer) { pw_loop_destroy_source(pw_thread_loop_get_loop(pw->loop), pw->reclaim_timer); pw->reclaim_timer = nullptr; }
     if (pw->capture) { pw_stream_destroy(pw->capture); pw->capture = nullptr; }
     if (pw->playback) { pw_stream_destroy(pw->playback); pw->playback = nullptr; }
     if (pw->metadata) { spa_hook_remove(&pw->metadata_listener); pw_proxy_destroy((pw_proxy *)pw->metadata); pw->metadata = nullptr; }
