@@ -300,6 +300,13 @@ edit('GUI/FxSettingsDialog.cpp', [
      '\tif (os == SystemStats::OperatingSystemType::Windows7 || (os & SystemStats::OperatingSystemType::Linux) != 0) // FX_LINUX\n'),
 ])
 
+# ---------------------------------------------------------------- all outputs gone: keep the timer running
+# powerOn(false) stops the timer that reconnects to PipeWire and resumes processing when an output returns.
+edit('GUI/FxController.cpp', [
+    ('\t\taudio_passthru_->mute(true);\n\t\tpowerOn(false);\n',
+     '\t\taudio_passthru_->mute(true);\n#if JUCE_LINUX\n\t\tif (!FxModel::getModel().getPowerState()) // FX_LINUX\n#endif\n\t\tpowerOn(false);\n'),
+])
+
 # ---------------------------------------------------------------- upstream bug: stale EQ curve after a preset change
 # Slider values set with dontSendNotification only repaint the slider itself; the curve (drawn by the
 # equalizer) kept old segments, e.g. after switching presets with a hotkey.

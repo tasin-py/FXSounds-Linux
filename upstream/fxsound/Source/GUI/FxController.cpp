@@ -1217,6 +1217,9 @@ void FxController::setOutput(const String output_device_id, bool notify)
 	if (!output_found)
 	{
 		audio_passthru_->mute(true);
+#if JUCE_LINUX
+		if (!FxModel::getModel().getPowerState()) // FX_LINUX
+#endif
 		powerOn(false);
 
 		FxModel::getModel().pushMessage(TRANS("Output Disconnected"));
