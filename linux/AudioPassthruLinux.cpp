@@ -27,6 +27,7 @@ public:
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
     bool claimed = false;
     bool muted = false;
+    std::string last_output; // reapplied after a reconnect
     std::string error;
     juce::int64 last_restart_ms = 0;
 
@@ -54,6 +55,7 @@ public:
         }
         // start() claims the default; the controller decides via processTimer/restoreDefault.
         engine->claimDefault(claimed);
+        if (!last_output.empty()) engine->setOutputDevice(last_output);
         return true;
     }
 };
@@ -134,7 +136,12 @@ int AudioPassthru::processTimer()
         auto now = juce::Time::currentTimeMillis();
         if (now - d.last_restart_ms > 2000 && d.dsp) {
             d.last_restart_ms = now;
-            if (d.engine) { FxLinuxLog::write("PipeWire connection lost, reconnecting"); d.engine->stop(); }
+            if (d.engine) {
+                FxLinuxLog::write("PipeWire connection lost, reconnecting");
+                auto output = d.engine->outputDevice();
+                if (!output.empty()) d.last_output = output;
+                d.engine->stop();
+            }
             if (d.startEngine()) d.deviceChangedFromPipeWire();
         }
         return 0;
