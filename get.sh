@@ -69,7 +69,7 @@ if [ "$MODE" = uninstall ]; then
         elif command -v pacman >/dev/null 2>&1 && pacman -Q fxsound-bin >/dev/null 2>&1; then $SUDO pacman -R --noconfirm fxsound-bin
         elif command -v rpm >/dev/null 2>&1 && rpm -q fxsound >/dev/null 2>&1; then
             if command -v dnf >/dev/null 2>&1; then $SUDO dnf remove -y fxsound; else $SUDO zypper -n remove fxsound; fi
-        elif [ -x /opt/fxsound/install.sh ]; then $SUDO /opt/fxsound/install.sh --uninstall -y
+        elif [ -x /opt/fxsound/install.sh ]; then $SUDO /opt/fxsound/install.sh --system --uninstall -y
         fi
         done_any=1
     fi
